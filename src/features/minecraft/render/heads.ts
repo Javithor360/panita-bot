@@ -1,7 +1,10 @@
 import { createCanvas, loadImage, type Image } from '@napi-rs/canvas';
 import { avatarOf, type AvatarTemplates } from '../inbound';
 import type { ListedPlayer } from '../protocol';
+import { skinAddressOf } from '../../../lib/minecraft';
 import type { HeadLoader } from './cards';
+
+export { skinAddressOf };
 
 const NO_UUID = '00000000-0000-0000-0000-000000000000';
 const MAX_HEAD_BYTES = 1024 * 1024;
@@ -13,12 +16,36 @@ const MISS_TTL_MS = 60 * 1000;
 const TEXTURES_HOST = 'textures.minecraft.net';
 const TEXTURE_FOLDER = `https://${TEXTURES_HOST}/texture/`;
 const SESSION_PROFILE = 'https://sessionserver.mojang.com/session/minecraft/profile/';
+/** The game's default Steve skin on Mojang's textures host: the head of a player when nothing else can be had. */
+const STEVE_SKIN = `${TEXTURE_FOLDER}31f477eb1a7beee631c2ca64d06f8f68fa93a3386d04452ab27f43acdf1b60cb`;
+const MAX_REMEMBERED_SKINS = 5000;
+
+/**
+ * The last skin the server showed each player with, by UUID. The server only says the skin of a player who is online, so an
+ * offline player's head is drawn with the skin they had the last time the bot saw them. Kept in memory: a restart forgets it.
+ */
+export class SkinMemory {
+  private readonly skins = new Map<string, string>();
+
+  remember(uuid: string, skin: string) {
+    // Taken out and put back, so the one seen longest ago is the first forgotten
+    this.skins.delete(uuid);
+    this.skins.set(uuid, skin);
+    if (this.skins.size > MAX_REMEMBERED_SKINS) this.skins.delete(this.skins.keys().next().value as string);
+  }
+
+  skinOf(uuid: string): string | undefined {
+    return this.skins.get(uuid);
+  }
+}
 
 export interface HeadLoaderOptions {
   avatars: AvatarTemplates;
   fetchFile: (url: string, maxBytes: number) => Promise<Buffer>;
   now: () => number;
   logger: Pick<Console, 'error'>;
+  /** The skins seen before: a player the server gives no skin for is drawn with the one remembered. */
+  skins?: SkinMemory;
 }
 
 /** The face of a skin, with the layer over it (the hat), as the 8 by 8 picture the card draws. */
@@ -33,27 +60,12 @@ export const headOfSkin = async (skin: Buffer): Promise<Image> => {
   return loadImage(canvas.toBuffer('image/png'));
 };
 
-/** The address of the skin in the textures of a profile of Mojang's session server, only when it is on Mojang's textures host. */
-export const skinAddressOf = (profile: string): string | null => {
-  try {
-    const properties = (JSON.parse(profile) as { properties?: { name?: unknown; value?: unknown }[] }).properties ?? [];
-    const textures = properties.find(property => property.name === 'textures');
-    if (typeof textures?.value !== 'string') return null;
-    const document = JSON.parse(Buffer.from(textures.value, 'base64').toString('utf8')) as { textures?: { SKIN?: { url?: unknown } } };
-    const address = document.textures?.SKIN?.url;
-    if (typeof address !== 'string') return null;
-    const url = new URL(address);
-    return url.protocol === 'https:' && url.hostname === TEXTURES_HOST ? url.href : null;
-  } catch {
-    return null;
-  }
-};
-
 /**
  * Loads the head of a player for the pictures. It comes from the avatar template that applies to them. When that cannot be had, which
  * the host of the bot may cause (a head service can refuse a server), it is drawn from their skin straight from Mojang: the hash of the
- * skin the server shows when it says one, else the skin of their account. What failed is logged once, and a head that could not be had
- * is tried again after a minute.
+ * skin the server shows when it says one, else the skin of their account. A player the server gives no skin for, such as one who is
+ * offline, has the skin the bot last saw them with. When all of that fails the head is Steve's, so it is never an empty gray square.
+ * What failed is logged once, and a head that could not be had is tried again after a minute.
  */
 export const createHeadLoader = (options: HeadLoaderOptions): HeadLoader => {
   const kept = new Map<string, { at: number; ttl: number; image: Promise<Image | null> }>();
@@ -78,14 +90,23 @@ export const createHeadLoader = (options: HeadLoaderOptions): HeadLoader => {
       options.logger.error(`[Minecraft] The head of ${player.name} could not be had from ${new URL(url).host} (${describe(error)}); trying Mojang's skin.`);
     }
     try {
-      return await fromMojang(player);
+      const found = await fromMojang(player);
+      if (found) return found;
     } catch (error) {
-      options.logger.error(`[Minecraft] The head of ${player.name} could not be had from Mojang either (${describe(error)}).`);
+      options.logger.error(`[Minecraft] The head of ${player.name} could not be had from Mojang either (${describe(error)}); drawing Steve.`);
+    }
+    try {
+      return await headOfSkin(await options.fetchFile(STEVE_SKIN, MAX_SKIN_BYTES));
+    } catch (error) {
+      options.logger.error(`[Minecraft] Not even Steve's head could be had for ${player.name} (${describe(error)}).`);
       return null;
     }
   };
 
-  return player => {
+  return seen => {
+    const remembered = !seen.skin && seen.uuid ? options.skins?.skinOf(seen.uuid) : undefined;
+    if (seen.skin && seen.uuid) options.skins?.remember(seen.uuid, seen.skin);
+    const player = remembered ? { ...seen, skin: remembered } : seen;
     const url = avatarOf(options.avatars, {
       uuid: player.uuid ?? NO_UUID,
       name: player.name,

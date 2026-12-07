@@ -11,6 +11,7 @@ import { watchForCrashes } from './crashWatch';
 import { MemberDirectory } from './directory';
 import { hookChannelsOf, memberFetcherOf, notifierOf, surroundingsOf, topicChannelOf } from './discord';
 import { createInbound } from './inbound';
+import { SkinMemory } from './render/heads';
 import { createCardProvider } from './render/provider';
 import { MESSAGES_FILE, loadMessageConfig } from './messageConfig';
 import { createLinkMedia, fetchPreviewPage, type RefreshAddresses } from './linkMedia';
@@ -36,12 +37,16 @@ export const bridge: BridgeServer | null = env.BRIDGE_KEY
   ? new BridgeServer({ key: env.BRIDGE_KEY, channels: () => channels.chatChannels(), features: () => [...BOT_FEATURES, FEATURE_MEDIA_UPLOAD] })
   : null;
 
+/** The skin each player was last seen with, for the head of a player who is offline. */
+const skins = new SkinMemory();
+
 /** Draws the pictures of `/playerlist` and `/playerinfo`; gives null while the game's fonts are not in place. */
 export const cards = createCardProvider({
   assetsDir: env.MC_ASSETS_DIR,
   gameVersion: env.MC_GAME_VERSION,
   packUrl: env.MC_RESOURCE_PACK_URL,
   avatars: { premium: env.MC_AVATAR_PREMIUM, cracked: env.MC_AVATAR_CRACKED, skin: env.MC_AVATAR_SKIN },
+  skins,
   logger: console,
 });
 
@@ -76,6 +81,11 @@ export const startBridge = (http: Server, app: Express, client: Client<true>) =>
   bridge.attach(http);
   // Gets the fonts for the pictures now, so the first /playerlist does not wait for the download
   void cards();
+  // Every skin the server tells of is kept, so a player who left still has their head in /playerinfo
+  bridge.onFrame(frame => {
+    const player = frame.type === 'chat' || frame.type === 'event' ? frame.player : undefined;
+    if (player?.skin) skins.remember(player.uuid, player.skin);
+  });
   discordRest = client.rest;
   console.log(`[Bridge] Waiting for the Minecraft server on ${BRIDGE_PATH}.`);
 

@@ -2,7 +2,7 @@ import './support';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCanvas } from '@napi-rs/canvas';
-import { createHeadLoader, headOfSkin, skinAddressOf } from '../src/features/minecraft/render/heads';
+import { SkinMemory, createHeadLoader, headOfSkin, skinAddressOf } from '../src/features/minecraft/render/heads';
 import type { ListedPlayer } from '../src/features/minecraft/protocol';
 
 const AVATARS = { premium: 'https://h.test/{uuid}', cracked: 'https://h.test/steve', skin: 'https://h.test/skin/{skin}' };
@@ -43,8 +43,10 @@ const pixelOf = async (image: Awaited<ReturnType<typeof headOfSkin>>) => {
   return Array.from(context.getImageData(0, 0, 1, 1).data);
 };
 
-const loader = (fetchFile: (url: string) => Promise<Buffer>, errors: string[] = [], clock = { now: 0 }) =>
-  createHeadLoader({ avatars: AVATARS, fetchFile, now: () => clock.now, logger: { error: message => errors.push(String(message)) } });
+const STEVE_SKIN = 'https://textures.minecraft.net/texture/31f477eb1a7beee631c2ca64d06f8f68fa93a3386d04452ab27f43acdf1b60cb';
+
+const loader = (fetchFile: (url: string) => Promise<Buffer>, errors: string[] = [], clock = { now: 0 }, skins?: SkinMemory) =>
+  createHeadLoader({ avatars: AVATARS, fetchFile, now: () => clock.now, logger: { error: message => errors.push(String(message)) }, skins });
 
 test('the face of a skin is drawn with the layer over it, and an old skin has no layer', async () => {
   assert.deepEqual(await pixelOf(await headOfSkin(skinPicture(false))), [255, 0, 0, 255]);
@@ -55,7 +57,9 @@ test('the face of a skin is drawn with the layer over it, and an old skin has no
 test('the skin address of a profile is only taken when it is on the textures host of Mojang', () => {
   assert.equal(skinAddressOf(profileOf(SKIN_ADDRESS)), SKIN_ADDRESS);
   assert.equal(skinAddressOf(profileOf('https://evil.test/texture/x')), null);
-  assert.equal(skinAddressOf(profileOf('http://textures.minecraft.net/texture/x')), null);
+  assert.equal(skinAddressOf(profileOf('http://textures.minecraft.net/texture/x')), 'https://textures.minecraft.net/texture/x', 'as Mojang writes it, fetched with https');
+  assert.equal(skinAddressOf(profileOf('ftp://textures.minecraft.net/texture/x')), null);
+  assert.equal(skinAddressOf(profileOf('https://textures.minecraft.net:8443/texture/x')), null);
   assert.equal(skinAddressOf('not json'), null);
   assert.equal(skinAddressOf(JSON.stringify({ properties: [] })), null);
 });
@@ -104,7 +108,7 @@ test('a skin hash the server gave is fetched from the textures host without aski
   assert.deepEqual(asked, [`https://h.test/skin/${HASH}`, `https://textures.minecraft.net/texture/${HASH}`]);
 });
 
-test('a head that could not be had at all is a gray square, said in the log, and is tried again after a minute', async () => {
+test("a head that could not be had at all, not even Steve's, is a gray square, said in the log, and is tried again after a minute", async () => {
   const errors: string[] = [];
   const clock = { now: 0 };
   let fail = true;
@@ -115,7 +119,7 @@ test('a head that could not be had at all is a gray square, said in the log, and
   }, errors, clock);
 
   assert.equal(await load(PLAYER), null);
-  assert.equal(errors.length, 2);
+  assert.equal(errors.length, 3, 'the template, Mojang and Steve');
   fail = false;
   clock.now = 30_000;
   assert.equal(await load(PLAYER), null, 'still remembered as missing');
@@ -123,12 +127,50 @@ test('a head that could not be had at all is a gray square, said in the log, and
   assert.equal((await load(PLAYER))?.width, 16);
 });
 
-test('a player who is not premium and has no skin has no skin to fall back to', async () => {
+test("a player who is not premium and has no skin gets Steve's head when the template fails", async () => {
   const errors: string[] = [];
-  const head = await loader(async () => {
+  const asked: string[] = [];
+  const head = await loader(async url => {
+    asked.push(url);
+    if (url === STEVE_SKIN) return skinPicture(false);
     throw new Error('down');
   }, errors)({ name: 'Cracked', nickname: null, premium: false });
 
-  assert.equal(head, null);
-  assert.equal(errors.length, 1, 'only the template failed; there was nothing to try from Mojang');
+  assert.deepEqual(await pixelOf(head!), [255, 0, 0, 255]);
+  assert.deepEqual(asked, ['https://h.test/steve', STEVE_SKIN], 'nothing to try from Mojang between them');
+  assert.equal(errors.length, 1, 'only the template failed');
+});
+
+test('a player the server gives no skin for is drawn with the skin they were last seen with', async () => {
+  const skins = new SkinMemory();
+  const asked: string[] = [];
+  const load = loader(
+    async url => {
+      asked.push(url);
+      return solidPicture();
+    },
+    [],
+    { now: 0 },
+    skins,
+  );
+  const offline: ListedPlayer = { name: 'Cracked', nickname: null, uuid: UUID, premium: false };
+  const other = 'c'.repeat(64);
+
+  await load({ ...offline, skin: HASH });
+  await load(offline);
+  skins.remember(UUID, other);
+  await load(offline);
+
+  assert.deepEqual(asked, [`https://h.test/skin/${HASH}`, `https://h.test/skin/${other}`], 'the remembered skin, its head kept between the first two');
+});
+
+test('the skin memory forgets the player seen longest ago first', () => {
+  const skins = new SkinMemory();
+  for (let i = 0; i < 5000; i++) skins.remember(String(i), HASH);
+  skins.remember('0', 'c'.repeat(64));
+  skins.remember('extra', HASH);
+  assert.equal(skins.skinOf('0'), 'c'.repeat(64), 'seen again, so kept');
+  assert.equal(skins.skinOf('1'), undefined);
+  assert.equal(skins.skinOf('2'), HASH);
+  assert.equal(skins.skinOf('extra'), HASH);
 });

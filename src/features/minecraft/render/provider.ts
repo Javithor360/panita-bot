@@ -2,7 +2,7 @@ import type { AvatarTemplates } from '../inbound';
 import { downloadAssets } from './assets';
 import { Cards } from './cards';
 import { Fonts } from './fonts';
-import { createHeadLoader } from './heads';
+import { createHeadLoader, type SkinMemory } from './heads';
 import { DirectorySource, ZipSource, type ResourceSource } from './resources';
 
 const FONT_PROBE = 'assets/minecraft/font/default.json';
@@ -18,6 +18,8 @@ export interface CardProviderOptions {
   /** A resource pack to take extra fonts from (the rank icons), downloaded and kept for a few hours. */
   packUrl?: string;
   avatars: AvatarTemplates;
+  /** The skins seen before, for the heads of players the server gives no skin for. */
+  skins?: SkinMemory;
   logger: Pick<Console, 'log' | 'error'>;
   fetchFile?: (url: string, maxBytes: number) => Promise<Buffer>;
   now?: () => number;
@@ -47,7 +49,7 @@ export const createCardProvider = (options: CardProviderOptions): (() => Promise
   let current: { cards: Cards; at: number } | null = null;
   let building: Promise<Cards | null> | null = null;
 
-  const head = createHeadLoader({ avatars: options.avatars, fetchFile, now, logger: options.logger });
+  const head = createHeadLoader({ avatars: options.avatars, fetchFile, now, logger: options.logger, skins: options.skins });
 
   const build = async (): Promise<Cards | null> => {
     if (!(await vanilla.read(FONT_PROBE))) {
