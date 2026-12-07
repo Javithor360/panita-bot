@@ -55,9 +55,10 @@ const avatarTemplate = (name: string, fallback: string): string => {
   return value;
 };
 
-const resourcePackUrl = (): string | undefined => {
-  const value = optional('MC_RESOURCE_PACK_URL');
-  if (value !== undefined && !/^https:\/\//.test(value)) throw new Error('[Config] MC_RESOURCE_PACK_URL must be an https address');
+/** An optional https address; anything else stops the bot at startup with the name of the variable. */
+const httpsUrl = (name: string): string | undefined => {
+  const value = optional(name);
+  if (value !== undefined && !/^https:\/\//.test(value)) throw new Error(`[Config] ${name} must be an https address`);
   return value;
 };
 
@@ -183,7 +184,9 @@ export const env = {
   /** The game version whose fonts are downloaded when the folder is empty; the latest release when not set. */
   MC_GAME_VERSION: optional('MC_GAME_VERSION'),
   /** A resource pack to take extra fonts from (the rank icons); it is downloaded by the bot, so only http and https are accepted. */
-  MC_RESOURCE_PACK_URL: resourcePackUrl(),
+  MC_RESOURCE_PACK_URL: httpsUrl('MC_RESOURCE_PACK_URL'),
+  /** Where the latest `.mrpack` of the official modpack is downloaded, for the button of `modpack`; without it there is no button. */
+  MODPACK_MRPACK_URL: httpsUrl('MODPACK_MRPACK_URL'),
   MC_AVATAR_PREMIUM: avatarTemplate('MC_AVATAR_PREMIUM', DEFAULT_AVATAR_PREMIUM),
   MC_AVATAR_CRACKED: avatarTemplate('MC_AVATAR_CRACKED', DEFAULT_AVATAR_CRACKED),
   MC_AVATAR_SKIN: avatarTemplate('MC_AVATAR_SKIN', DEFAULT_AVATAR_SKIN),
