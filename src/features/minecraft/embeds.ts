@@ -2,7 +2,7 @@ import { EmbedBuilder } from 'discord.js';
 import { COLORS } from '../../config/constants';
 import { MC_TEXT } from './messages';
 import type { PlayerInfoData, PlayerListData, TpsData } from './protocol';
-import { runsOf } from './render/cards';
+import { plainLineOf } from './render/line';
 
 /** Room in an embed description, with some to spare. */
 const MAX_DESCRIPTION = 3900;
@@ -16,7 +16,10 @@ export const playerListEmbed = ({ online, max }: PlayerListData): EmbedBuilder =
   const embed = new EmbedBuilder().setColor(COLORS.green).setTitle(MC_TEXT.playersTitle(online.length, max));
   if (online.length === 0) return embed.setDescription(MC_TEXT.playersNone);
 
-  const lines = online.map(player => (player.nickname ? `• **${player.nickname}** (${player.name})` : `• **${player.name}**`));
+  const lines = online.map(player => {
+    const shown = player.nickname ? `**${player.nickname}** (${player.name})` : `**${player.name}**`;
+    return `• ${player.bot ? '[BOT] ' : ''}${shown}`;
+  });
   let text = '';
   for (const [index, line] of lines.entries()) {
     if (text.length + line.length + 1 > MAX_DESCRIPTION) {
@@ -56,7 +59,7 @@ export const playerInfoEmbed = (info: Extract<PlayerInfoData, { found: true }>, 
     .setDescription(`**${MC_TEXT.playtime}:** ${playtime}`);
   if (withPicture) return embed.setImage('attachment://playerinfo.png');
   // Without the picture the same facts go as text, with the name the server shows for them
-  const line = runsOf(info.player).map(run => run.text).join('');
+  const line = plainLineOf(info.player);
   return embed.addFields({ name: line, value: `${MC_TEXT.statusLabel}: ${info.online ? MC_TEXT.online : MC_TEXT.offline}` });
 };
 

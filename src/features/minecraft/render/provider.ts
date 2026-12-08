@@ -1,6 +1,7 @@
 import type { AvatarTemplates } from '../inbound';
 import { downloadAssets } from './assets';
 import { Cards } from './cards';
+import { createEmblemLoader } from './emblems';
 import { Fonts } from './fonts';
 import { createHeadLoader, type SkinMemory } from './heads';
 import { DirectorySource, ZipSource, type ResourceSource } from './resources';
@@ -50,6 +51,7 @@ export const createCardProvider = (options: CardProviderOptions): (() => Promise
   let building: Promise<Cards | null> | null = null;
 
   const head = createHeadLoader({ avatars: options.avatars, fetchFile, now, logger: options.logger, skins: options.skins });
+  const emblems = createEmblemLoader({ fetchFile, now });
 
   const build = async (): Promise<Cards | null> => {
     if (!(await vanilla.read(FONT_PROBE))) {
@@ -78,7 +80,7 @@ export const createCardProvider = (options: CardProviderOptions): (() => Promise
       }
     }
     sources.push(vanilla);
-    return new Cards(new Fonts(sources), vanilla, head);
+    return new Cards(new Fonts(sources), vanilla, head, emblems);
   };
 
   return async () => {

@@ -5,14 +5,17 @@ import { bareCommand } from './bare';
 import type { BridgeLink } from './link';
 import type { LinkedMedia } from './linkMedia';
 import {
+  FEATURE_EMOJIS,
   FEATURE_MEDIA,
   FEATURE_REPLY,
   MAX_CHAT_LENGTH,
+  MAX_EMOJIS,
   MAX_MEDIA,
   MAX_REPLY_AUTHOR,
   mediaOf,
   withoutControlCharacters,
   type GameChatFrame,
+  type GameEmoji,
   type MediaSource,
 } from './protocol';
 import type { RateLimiter } from './rateLimit';
@@ -59,6 +62,21 @@ export const replyOf = async (message: Pick<BridgeMessage, 'reference' | 'fetchR
   }
 };
 const CUSTOM_EMOJI = /<a?:(\w+):\d+>/g;
+const CUSTOM_EMOJI_WITH_ID = /<a?:(\w{2,32}):(\d{17,20})>/g;
+
+/**
+ * The custom emojis of a message whose `:name:` is in the line the game gets, each once and at most `MAX_EMOJIS`, for a mod that
+ * draws them (`FEATURE_EMOJIS`). The text keeps `:name:`; the mod builds the address of the picture from the id alone.
+ */
+export const emojisOf = (content: string, text: string): GameEmoji[] => {
+  const emojis: GameEmoji[] = [];
+  for (const [, name, id] of content.matchAll(CUSTOM_EMOJI_WITH_ID)) {
+    if (emojis.length === MAX_EMOJIS) break;
+    if (!text.includes(`:${name}:`) || emojis.some(known => known.name === name)) continue;
+    emojis.push({ name, id });
+  }
+  return emojis;
+};
 
 /**
  * What a message says, as one line of chat: emojis and attachments written out, newlines gone, not too long. The attachments
@@ -110,6 +128,7 @@ export const createOutbound = (deps: OutboundDeps) => async (message: BridgeMess
   const text = toGameText({ ...message, cleanContent }, attachedCount);
   if ((!text && media.length === 0) || !deps.limiter.take(message.author.id)) return;
   const reply = deps.link.features.includes(FEATURE_REPLY) ? await replyOf(message) : null;
+  const emojis = deps.link.features.includes(FEATURE_EMOJIS) ? emojisOf(message.content, text) : [];
 
   try {
     const member = await deps.directory.byDiscordId(message.author.id);
@@ -117,7 +136,7 @@ export const createOutbound = (deps: OutboundDeps) => async (message: BridgeMess
       await message.react('❌').catch(() => {});
       return;
     }
-    deps.link.send({ type: 'chat', channel, author: { discordId: member.discord_id, ign: member.ign }, text, ...(media.length > 0 ? { media } : {}), ...(reply ? { reply } : {}) });
+    deps.link.send({ type: 'chat', channel, author: { discordId: member.discord_id, ign: member.ign }, text, ...(media.length > 0 ? { media } : {}), ...(reply ? { reply } : {}), ...(emojis.length > 0 ? { emojis } : {}) });
   } catch (error) {
     deps.logger.error('[Minecraft] Could not pass a message to the server:', error);
   }

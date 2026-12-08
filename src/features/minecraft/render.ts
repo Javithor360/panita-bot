@@ -48,11 +48,12 @@ export const displayNameOf = (player: BridgePlayer) => player.nickname ?? player
 export const emoteNameOf = (config: MessageConfig, player: BridgePlayer): string =>
   fill(config.chat.emoteName, { text: { displayname: displayNameOf(player), username: player.name } }, false);
 
-const PLAYER_EVENTS: readonly EventName[] = ['join', 'first_join', 'leave', 'death', 'advancement', 'afk', 'back', 'coordinates'];
+const PLAYER_EVENTS: readonly EventName[] = ['join', 'first_join', 'leave', 'death', 'advancement', 'afk', 'back', 'coordinates', 'totem'];
 const TEXT_OF: Partial<Record<EventName, string>> = {
   death: 'deathmessage',
   advancement: 'achievement',
   coordinates: 'coordinates',
+  totem: 'coordinates',
   broadcast: 'message',
 };
 
