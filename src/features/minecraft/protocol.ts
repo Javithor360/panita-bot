@@ -25,8 +25,10 @@ export const FEATURE_MENTIONS = 'mentions';
 export const FEATURE_EMOJIS = 'emojis';
 /** The bot handles the `totem` event (a totem of undying saved a player); the mod sends it only when the welcome lists this. */
 export const FEATURE_TOTEM = 'totem';
+/** The bot handles the `waypoint` event (a player shared a waypoint of a map mod); the mod sends it only when the welcome lists this. */
+export const FEATURE_WAYPOINT = 'waypoint';
 /** What the bot offers in its `welcome`. `media_upload` is added with the upload endpoint. */
-export const BOT_FEATURES: readonly string[] = [FEATURE_MEDIA, FEATURE_AFK, FEATURE_COORDINATES, FEATURE_MENTIONS, FEATURE_TOTEM];
+export const BOT_FEATURES: readonly string[] = [FEATURE_MEDIA, FEATURE_AFK, FEATURE_COORDINATES, FEATURE_MENTIONS, FEATURE_TOTEM, FEATURE_WAYPOINT];
 /** The most custom emojis of one message that travel in a chat frame. */
 export const MAX_EMOJIS = 20;
 
@@ -44,7 +46,7 @@ export interface BridgePlayer {
   skin: string | null;
 }
 
-export const EVENT_KINDS = ['join', 'first_join', 'leave', 'death', 'advancement', 'afk', 'back', 'coordinates', 'totem', 'broadcast', 'started', 'stopping'] as const;
+export const EVENT_KINDS = ['join', 'first_join', 'leave', 'death', 'advancement', 'afk', 'back', 'coordinates', 'totem', 'waypoint', 'broadcast', 'started', 'stopping'] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 export const QUERY_KINDS = ['playerlist', 'tps', 'status', 'playerinfo'] as const;
@@ -86,7 +88,7 @@ export interface EventFrame {
   type: 'event';
   kind: EventKind;
   player?: BridgePlayer;
-  /** The game's own English text for deaths and advancements, the message for a broadcast, the position for coordinates. */
+  /** The game's own English text for deaths and advancements, the message for a broadcast, the position for coordinates, the name and position of a waypoint. */
   text?: string;
   /** The game's translation key, so a later version can translate `text`. */
   key?: string;
@@ -393,7 +395,7 @@ const readMentions = (value: unknown): BridgeMention[] => {
   return mentions;
 };
 
-const PLAYER_EVENTS: readonly EventKind[] = ['join', 'first_join', 'leave', 'death', 'advancement', 'afk', 'back', 'coordinates', 'totem'];
+const PLAYER_EVENTS: readonly EventKind[] = ['join', 'first_join', 'leave', 'death', 'advancement', 'afk', 'back', 'coordinates', 'totem', 'waypoint'];
 
 /** Reads a frame from the mod. A frame of the wrong shape is rejected; one of an unknown type is skipped. */
 export const parseModFrame = (raw: string): Parsed => {
