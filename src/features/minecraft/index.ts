@@ -9,7 +9,8 @@ import { bareCommand } from './bare';
 import { channelMapOf } from './channels';
 import { watchForCrashes } from './crashWatch';
 import { MemberDirectory } from './directory';
-import { hookChannelsOf, memberFetcherOf, notifierOf, surroundingsOf, topicChannelOf } from './discord';
+import { guildEmojiSourceOf, hookChannelsOf, memberFetcherOf, notifierOf, surroundingsOf, topicChannelOf, watchGuildEmojis } from './discord';
+import { createEmojiList } from './emojiList';
 import { createInbound } from './inbound';
 import { SkinMemory } from './render/heads';
 import { createCardProvider } from './render/provider';
@@ -123,6 +124,8 @@ export const startBridge = (http: Server, app: Express, client: Client<true>) =>
       channels,
       webhooks,
       messages,
+      link: bridge,
+      guildEmoji: name => surroundings().emoji(name),
       announce,
       avatars,
       onJoin: player =>
@@ -139,6 +142,13 @@ export const startBridge = (http: Server, app: Express, client: Client<true>) =>
       logger: console,
     }),
   );
+
+  // The picker of the mod lists the emojis of the server: sent when the mod connects, and again when one changes
+  const emojiList = createEmojiList({ link: bridge, emojis: guildEmojiSourceOf(client), logger: console });
+  bridge.onConnection(event => {
+    if (event.type === 'connected') emojiList.send();
+  });
+  watchGuildEmojis(client, emojiList.changed);
 
   const sync: SyncDeps = {
     link: bridge,

@@ -27,10 +27,14 @@ export const FEATURE_EMOJIS = 'emojis';
 export const FEATURE_TOTEM = 'totem';
 /** The bot handles the `waypoint` event (a player shared a waypoint of a map mod); the mod sends it only when the welcome lists this. */
 export const FEATURE_WAYPOINT = 'waypoint';
+/** The mod has a picker of the custom emojis of the server; it announces this in `hello`, and the bot then sends `emojis` frames. */
+export const FEATURE_EMOJI_LIST = 'emoji_list';
 /** What the bot offers in its `welcome`. `media_upload` is added with the upload endpoint. */
 export const BOT_FEATURES: readonly string[] = [FEATURE_MEDIA, FEATURE_AFK, FEATURE_COORDINATES, FEATURE_MENTIONS, FEATURE_TOTEM, FEATURE_WAYPOINT];
 /** The most custom emojis of one message that travel in a chat frame. */
 export const MAX_EMOJIS = 20;
+/** The most custom emojis of the server that travel in one `emojis` frame. */
+export const MAX_GUILD_EMOJIS = 150;
 
 /** WebSocket close codes of the bridge. */
 export const CLOSE = { replaced: 4000, protocol: 4002, frame: 4003 } as const;
@@ -148,6 +152,19 @@ export interface GameEmoji {
   animated?: true;
 }
 
+/** A custom emoji of the Discord server, for the picker of the mod. */
+export interface GuildEmoji {
+  name: string;
+  id: string;
+  animated: boolean;
+}
+
+/** The custom emojis of the Discord server; replaces the list the mod had. Only to a mod that announced `FEATURE_EMOJI_LIST`. */
+export interface EmojisFrame {
+  type: 'emojis';
+  emojis: GuildEmoji[];
+}
+
 export interface QueryFrame {
   type: 'query';
   id: string;
@@ -162,7 +179,7 @@ export interface ErrorFrame {
   message: string;
 }
 
-export type BotFrame = WelcomeFrame | GameChatFrame | QueryFrame | ErrorFrame;
+export type BotFrame = WelcomeFrame | GameChatFrame | QueryFrame | ErrorFrame | EmojisFrame;
 
 // Answers of a query (`reply.data`)
 

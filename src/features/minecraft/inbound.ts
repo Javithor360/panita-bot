@@ -1,9 +1,11 @@
 import { avatarFromTemplate } from '../../lib/minecraft';
 import type { ChannelMap } from './channels';
+import type { BridgeLink } from './link';
 import { mentionsIn } from './mentions';
 import type { EventName, MessageConfig } from './messageConfig';
-import type { BridgePlayer, ChatFrame, EventFrame, ModFrame } from './protocol';
+import { FEATURE_EMOJI_LIST, type BridgePlayer, type ChatFrame, type EventFrame, type ModFrame } from './protocol';
 import { displayNameOf, emoteNameOf } from './render';
+import { resolveEmojis } from './template';
 import type { PostedMessage } from './webhook';
 
 export interface AvatarTemplates {
@@ -17,6 +19,10 @@ export interface InboundDeps {
   channels: ChannelMap;
   webhooks: { post(channelId: string, message: PostedMessage): Promise<void> };
   messages: MessageConfig;
+  /** The mod that is connected: whether it announced the emoji picker decides whether `:name:` becomes an emoji. */
+  link: Pick<BridgeLink, 'features'>;
+  /** The emoji of the Discord server with that name, as Discord writes it (`<:name:id>`); undefined when there is none. */
+  guildEmoji(name: string): string | undefined;
   /** Posts what happened to the server in the main channel. */
   announce(kind: EventName, frame: EventFrame): Promise<void>;
   avatars: AvatarTemplates;
@@ -46,7 +52,9 @@ export const createInbound = (deps: InboundDeps) => {
     const channelId = deps.channels.discordIdOf(frame.channel);
     if (!channelId) return;
     // The mod lists members only for a player who may mention; their `@name` becomes a mention that notifies exactly them
-    const { text, users } = mentionsIn(frame.text, frame.mentions ?? []);
+    const { text: mentioned, users } = mentionsIn(frame.text, frame.mentions ?? []);
+    // A player of a mod with the picker writes `:name:` for an emoji of this server; any other `:word:` stays as written
+    const text = deps.link.features.includes(FEATURE_EMOJI_LIST) ? resolveEmojis(mentioned, deps.guildEmoji) : mentioned;
     await deps.webhooks.post(channelId, {
       username: frame.emote ? emoteNameOf(deps.messages, frame.player) : displayNameOf(frame.player),
       avatarUrl: avatarOf(deps.avatars, frame.player),

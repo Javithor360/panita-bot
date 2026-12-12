@@ -131,6 +131,8 @@ const inbound = () => {
   const announced: Array<{ kind: EventName; frame: EventFrame }> = [];
   const joined: BridgePlayer[] = [];
   const handle = createInbound({
+    link: { features: [] },
+    guildEmoji: () => undefined,
     channels: channelMapOf({ global: GLOBAL }),
     webhooks: { post: async (channelId, message) => void posted.push({ channelId, ...message }) },
     messages: DEFAULT_MESSAGES,
@@ -200,6 +202,8 @@ test('announces every event with its own kind and gives the role at a join only'
 
 test('a failure while posting never reaches the bridge', async () => {
   const handle = createInbound({
+    link: { features: [] },
+    guildEmoji: () => undefined,
     channels: channelMapOf({ global: GLOBAL }),
     webhooks: { post: async () => Promise.reject(new Error('boom')) },
     messages: DEFAULT_MESSAGES,
@@ -281,6 +285,8 @@ test('gives the role at a join even when the embed can not be posted', async () 
   const joined: BridgePlayer[] = [];
   const errors: unknown[][] = [];
   const handle = createInbound({
+    link: { features: [] },
+    guildEmoji: () => undefined,
     channels: channelMapOf({ global: GLOBAL }),
     webhooks: { post: async () => {} },
     messages: DEFAULT_MESSAGES,
@@ -300,6 +306,8 @@ test('gives the role at a join even when the embed can not be posted', async () 
 test('gives the role at a join even when no channel is joined', async () => {
   const joined: BridgePlayer[] = [];
   const handle = createInbound({
+    link: { features: [] },
+    guildEmoji: () => undefined,
     channels: channelMapOf({}),
     webhooks: { post: async () => {} },
     messages: DEFAULT_MESSAGES,

@@ -1,5 +1,6 @@
-import { AttachmentBuilder, TextChannel, type Client, type Guild, type Webhook } from 'discord.js';
+import { AttachmentBuilder, Events, TextChannel, type Client, type Guild, type Webhook } from 'discord.js';
 import { env } from '../../config/env';
+import type { GuildEmojiInfo } from './emojiList';
 import type { BridgeLink } from './link';
 import type { Rendered, Surroundings } from './render';
 import type { RoleMember } from './roles';
@@ -75,9 +76,36 @@ export const surroundingsOf =
       botAvatar: client.user.displayAvatarURL(),
       ownerId: guild?.ownerId,
       serverIcon: link.serverIcon,
-      emoji: name => guild?.emojis.cache.find(emoji => emoji.name === name)?.toString(),
+      emoji: name => emojiNamed(guild, name),
     };
   };
+
+/**
+ * The emoji of the guild with that name, as Discord writes it. The exact name wins; otherwise the one that differs only in case, as
+ * people type `:Pepe:` for `:pepe:`.
+ */
+const emojiNamed = (guild: Guild | undefined, name: string): string | undefined => {
+  const emojis = guild?.emojis.cache;
+  const found = emojis?.find(emoji => emoji.name === name) ?? emojis?.find(emoji => emoji.name?.toLowerCase() === name.toLowerCase());
+  return found?.toString();
+};
+
+/** The custom emojis of the guild, read each time the picker's list is sent. */
+export const guildEmojiSourceOf =
+  (client: Client<true>) =>
+  (): GuildEmojiInfo[] =>
+    [...(homeGuild(client)?.emojis.cache.values() ?? [])].map(emoji => ({ id: emoji.id, name: emoji.name, animated: emoji.animated, available: emoji.available }));
+
+/** Calls `onChange` whenever an emoji of the guild is added, renamed or deleted. */
+export const watchGuildEmojis = (client: Client<true>, onChange: () => void): void => {
+  const watch = (event: Events.GuildEmojiCreate | Events.GuildEmojiUpdate | Events.GuildEmojiDelete) =>
+    client.on(event, (...emojis) => {
+      if (emojis.some(emoji => emoji.guild.id === homeGuild(client)?.id)) onChange();
+    });
+  watch(Events.GuildEmojiCreate);
+  watch(Events.GuildEmojiUpdate);
+  watch(Events.GuildEmojiDelete);
+};
 
 /** The guild members the sync and the join role touch. */
 export const memberFetcherOf = (client: Client<true>) => {
