@@ -6,6 +6,9 @@ export type Piece = { kind: 'runs'; runs: TextRun[] } | { kind: 'emblem'; emblem
 /** How a bot is marked, as the game marks it in chat: it has no rank. */
 export const BOT_TAG: TextRun = { text: '[BOT]', color: '#aaaaaa', bold: true };
 
+/** How a player who is AFK is marked: a gray prefix, as the game shows their rank in gray. */
+export const AFK_TAG: TextRun = { text: '[AFK]', color: '#aaaaaa' };
+
 /** What the line of a player says when the server gave none: the name they use in chat. */
 export const runsOf = (player: ListedPlayer): TextRun[] =>
   player.display && player.display.length > 0 ? player.display : [{ text: player.nickname ?? player.name }];
@@ -27,11 +30,12 @@ export const spacedRuns = (runs: readonly TextRun[], player: ListedPlayer): Text
   return [...runs];
 };
 
-/** The line of a player as the game shows it in chat: the prank level, the bot mark, the server's line, then the emblems shown. */
+/** The line of a player as the game shows it in chat: the prank level, the bot mark, the AFK mark, the server's line, then the emblems shown. */
 export const piecesOf = (player: ListedPlayer): Piece[] => {
   const pieces: Piece[] = [];
   if (player.emblems?.prank) pieces.push({ kind: 'emblem', emblem: player.emblems.prank });
   if (player.bot) pieces.push({ kind: 'runs', runs: [BOT_TAG] });
+  if (player.afk) pieces.push({ kind: 'runs', runs: [AFK_TAG] });
   pieces.push({ kind: 'runs', runs: spacedRuns(runsOf(player), player) });
   for (const emblem of player.emblems?.shown ?? []) pieces.push({ kind: 'emblem', emblem });
   return pieces;

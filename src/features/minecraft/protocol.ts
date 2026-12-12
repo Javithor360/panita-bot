@@ -25,10 +25,16 @@ export const FEATURE_MENTIONS = 'mentions';
 export const FEATURE_EMOJIS = 'emojis';
 /** The bot handles the `totem` event (a totem of undying saved a player); the mod sends it only when the welcome lists this. */
 export const FEATURE_TOTEM = 'totem';
+/** The bot handles the `waypoint` event (a player shared a waypoint of a map mod); the mod sends it only when the welcome lists this. */
+export const FEATURE_WAYPOINT = 'waypoint';
+/** The mod has a picker of the custom emojis of the server; it announces this in `hello`, and the bot then sends `emojis` frames. */
+export const FEATURE_EMOJI_LIST = 'emoji_list';
 /** What the bot offers in its `welcome`. `media_upload` is added with the upload endpoint. */
-export const BOT_FEATURES: readonly string[] = [FEATURE_MEDIA, FEATURE_AFK, FEATURE_COORDINATES, FEATURE_MENTIONS, FEATURE_TOTEM];
+export const BOT_FEATURES: readonly string[] = [FEATURE_MEDIA, FEATURE_AFK, FEATURE_COORDINATES, FEATURE_MENTIONS, FEATURE_TOTEM, FEATURE_WAYPOINT];
 /** The most custom emojis of one message that travel in a chat frame. */
 export const MAX_EMOJIS = 20;
+/** The most custom emojis of the server that travel in one `emojis` frame. */
+export const MAX_GUILD_EMOJIS = 150;
 
 /** WebSocket close codes of the bridge. */
 export const CLOSE = { replaced: 4000, protocol: 4002, frame: 4003 } as const;
@@ -44,7 +50,7 @@ export interface BridgePlayer {
   skin: string | null;
 }
 
-export const EVENT_KINDS = ['join', 'first_join', 'leave', 'death', 'advancement', 'afk', 'back', 'coordinates', 'totem', 'broadcast', 'started', 'stopping'] as const;
+export const EVENT_KINDS = ['join', 'first_join', 'leave', 'death', 'advancement', 'afk', 'back', 'coordinates', 'totem', 'waypoint', 'broadcast', 'started', 'stopping'] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 export const QUERY_KINDS = ['playerlist', 'tps', 'status', 'playerinfo'] as const;
@@ -86,7 +92,7 @@ export interface EventFrame {
   type: 'event';
   kind: EventKind;
   player?: BridgePlayer;
-  /** The game's own English text for deaths and advancements, the message for a broadcast, the position for coordinates. */
+  /** The game's own English text for deaths and advancements, the message for a broadcast, the position for coordinates, the name and position of a waypoint. */
   text?: string;
   /** The game's translation key, so a later version can translate `text`. */
   key?: string;
@@ -142,6 +148,21 @@ export interface GameChatFrame {
 export interface GameEmoji {
   name: string;
   id: string;
+  /** Only present, and true, for an animated emoji, whose picture is a GIF. */
+  animated?: true;
+}
+
+/** A custom emoji of the Discord server, for the picker of the mod. */
+export interface GuildEmoji {
+  name: string;
+  id: string;
+  animated: boolean;
+}
+
+/** The custom emojis of the Discord server; replaces the list the mod had. Only to a mod that announced `FEATURE_EMOJI_LIST`. */
+export interface EmojisFrame {
+  type: 'emojis';
+  emojis: GuildEmoji[];
 }
 
 export interface QueryFrame {
@@ -158,7 +179,7 @@ export interface ErrorFrame {
   message: string;
 }
 
-export type BotFrame = WelcomeFrame | GameChatFrame | QueryFrame | ErrorFrame;
+export type BotFrame = WelcomeFrame | GameChatFrame | QueryFrame | ErrorFrame | EmojisFrame;
 
 // Answers of a query (`reply.data`)
 
@@ -190,6 +211,8 @@ export interface ListedPlayer {
   display?: TextRun[];
   /** A bot (Carpet's), which has no rank and is marked `[BOT]`. */
   bot?: boolean;
+  /** The player is AFK: they asked for it or have been idle. Their `display` line is already in the AFK color. */
+  afk?: boolean;
   /** The prank level before the name and the emblems the player shows after it. */
   emblems?: PlayerEmblems;
 }
@@ -343,6 +366,38 @@ export const mediaOf = (attachments: Iterable<MediaSource>): MediaEntry[] => {
   return entries;
 };
 
+/** What a sticker of a Discord message gives the bridge: its picture's address and its format (Discord's own numbers). */
+export interface StickerSource {
+  url: string;
+  format: number;
+}
+
+/** The name the game shows for every sticker: `[Sticker]`, which opens the picture like any image. */
+export const STICKER_NAME = 'Sticker';
+/** Discord draws a sticker in a square of this many pixels. */
+const STICKER_SIZE = 320;
+/** The types of picture by the format of a sticker: PNG and APNG (shown as its first frame) are PNG files, GIF is a GIF. A Lottie sticker (3) is not a picture. */
+const STICKER_TYPES: Readonly<Record<number, string>> = { 1: 'image/png', 2: 'image/png', 4: 'image/gif' };
+
+/** The entry for a sticker, or null when it has no picture the game can show (Lottie) or its address is not on an allowed host. */
+export const toStickerEntry = (sticker: StickerSource): MediaEntry | null => {
+  const type = STICKER_TYPES[sticker.format];
+  if (!type || !hostAllowed(sticker.url)) return null;
+  // The size is not known (as for a pasted link), and Discord draws every sticker as a square
+  return { url: sticker.url, name: STICKER_NAME, type, size: 0, width: STICKER_SIZE, height: STICKER_SIZE, spoiler: false };
+};
+
+/** The stickers of a message that the game may show, in order, at most as many as there is room for. */
+export const stickersOf = (stickers: Iterable<StickerSource>, room: number): MediaEntry[] => {
+  const entries: MediaEntry[] = [];
+  for (const sticker of stickers) {
+    if (entries.length >= room) break;
+    const entry = toStickerEntry(sticker);
+    if (entry) entries.push(entry);
+  }
+  return entries;
+};
+
 /** The features of a hello, never failing it: anything that is not a short name is left out, and so is the excess. */
 const readFeatures = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((feature): feature is string => typeof feature === 'string' && /^[a-z0-9_]{1,32}$/.test(feature)).slice(0, 16) : [];
@@ -391,7 +446,7 @@ const readMentions = (value: unknown): BridgeMention[] => {
   return mentions;
 };
 
-const PLAYER_EVENTS: readonly EventKind[] = ['join', 'first_join', 'leave', 'death', 'advancement', 'afk', 'back', 'coordinates', 'totem'];
+const PLAYER_EVENTS: readonly EventKind[] = ['join', 'first_join', 'leave', 'death', 'advancement', 'afk', 'back', 'coordinates', 'totem', 'waypoint'];
 
 /** Reads a frame from the mod. A frame of the wrong shape is rejected; one of an unknown type is skipped. */
 export const parseModFrame = (raw: string): Parsed => {
@@ -495,6 +550,7 @@ const readListedPlayer = (entry: unknown): ListedPlayer | null => {
   const display = readRuns(entry.display);
   if (display) player.display = display;
   if (entry.bot === true) player.bot = true;
+  if (entry.afk === true) player.afk = true;
   const emblems = readEmblems(entry.emblems);
   if (emblems) player.emblems = emblems;
   return player;

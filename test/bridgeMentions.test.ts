@@ -117,6 +117,8 @@ test('a webhook with no members to notify notifies nobody', async () => {
 const inbound = () => {
   const posted: Array<{ content: string; mentionUsers?: readonly string[] }> = [];
   const handle = createInbound({
+    link: { features: [] },
+    guildEmoji: () => undefined,
     channels: channelMapOf({ global: GLOBAL }),
     webhooks: { post: async (_channelId, message) => void posted.push(message) },
     messages: DEFAULT_MESSAGES,

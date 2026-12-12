@@ -17,7 +17,7 @@ const message = (overrides: Partial<BridgeMessage> = {}, reactions: string[] = [
   content: 'hola',
   cleanContent: 'hola',
   attachments: { size: 0, values: () => [] },
-  stickers: { size: 0 },
+  stickers: { size: 0, values: () => [] },
   reference: null,
   fetchReference: async () => {
     throw new Error('not a reply');

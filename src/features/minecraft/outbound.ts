@@ -13,10 +13,12 @@ import {
   MAX_MEDIA,
   MAX_REPLY_AUTHOR,
   mediaOf,
+  stickersOf,
   withoutControlCharacters,
   type GameChatFrame,
   type GameEmoji,
   type MediaSource,
+  type StickerSource,
 } from './protocol';
 import type { RateLimiter } from './rateLimit';
 
@@ -29,7 +31,7 @@ export interface BridgeMessage {
   cleanContent: string;
   content: string;
   attachments: { size: number; values(): Iterable<MediaSource> };
-  stickers: { size: number };
+  stickers: { size: number; values(): Iterable<StickerSource> };
   /** The message this one replies to, when it is a reply. */
   reference: { messageId?: string | null } | null;
   fetchReference(): Promise<ReplyTarget>;
@@ -62,34 +64,36 @@ export const replyOf = async (message: Pick<BridgeMessage, 'reference' | 'fetchR
   }
 };
 const CUSTOM_EMOJI = /<a?:(\w+):\d+>/g;
-const CUSTOM_EMOJI_WITH_ID = /<a?:(\w{2,32}):(\d{17,20})>/g;
+const CUSTOM_EMOJI_WITH_ID = /<(a?):(\w{2,32}):(\d{17,20})>/g;
 
 /**
  * The custom emojis of a message whose `:name:` is in the line the game gets, each once and at most `MAX_EMOJIS`, for a mod that
- * draws them (`FEATURE_EMOJIS`). The text keeps `:name:`; the mod builds the address of the picture from the id alone.
+ * draws them (`FEATURE_EMOJIS`). The text keeps `:name:`; the mod builds the address of the picture from the id alone, as a GIF when
+ * the emoji is animated.
  */
 export const emojisOf = (content: string, text: string): GameEmoji[] => {
   const emojis: GameEmoji[] = [];
-  for (const [, name, id] of content.matchAll(CUSTOM_EMOJI_WITH_ID)) {
+  for (const [, animated, name, id] of content.matchAll(CUSTOM_EMOJI_WITH_ID)) {
     if (emojis.length === MAX_EMOJIS) break;
     if (!text.includes(`:${name}:`) || emojis.some(known => known.name === name)) continue;
-    emojis.push({ name, id });
+    emojis.push(animated ? { name, id, animated: true } : { name, id });
   }
   return emojis;
 };
 
 /**
  * What a message says, as one line of chat: emojis and attachments written out, newlines gone, not too long. The attachments
- * that go as `media` (`inMedia` of them) are not written out.
+ * that go as `media` (`inMedia` of them) are not written out, and neither are the stickers that do (`stickersInMedia`).
  */
 export const toGameText = (
-  message: Pick<BridgeMessage, 'cleanContent' | 'stickers'> & { attachments: { size: number } },
+  message: Pick<BridgeMessage, 'cleanContent'> & { attachments: { size: number }; stickers: { size: number } },
   inMedia = 0,
+  stickersInMedia = 0,
 ): string => {
   const parts = [
     withoutControlCharacters(message.cleanContent.replace(CUSTOM_EMOJI, ':$1:').replace(/\s*\n+\s*/g, ' ')).trim(),
     message.attachments.size > inMedia ? '[adjunto]' : '',
-    message.stickers.size > 0 ? '[sticker]' : '',
+    message.stickers.size > stickersInMedia ? '[sticker]' : '',
   ].filter(Boolean);
   const text = parts.join(' ');
   return text.length <= MAX_CHAT_LENGTH ? text : `${text.slice(0, MAX_CHAT_LENGTH - 1)}…`;
@@ -118,6 +122,9 @@ export const createOutbound = (deps: OutboundDeps) => async (message: BridgeMess
   const announced = deps.link.features.includes(FEATURE_MEDIA);
   const media = announced ? mediaOf(message.attachments.values()) : [];
   const attachedCount = media.length;
+  // A sticker is a picture too: it is an image of its own, which opens like any other, when the mod can show them
+  const stickerEntries = announced ? stickersOf(message.stickers.values(), MAX_MEDIA - media.length) : [];
+  media.push(...stickerEntries);
   // Links to images are images too, once the ones that were uploaded have had their places
   let cleanContent = message.cleanContent;
   if (announced && message.content.includes('http')) {
@@ -125,7 +132,7 @@ export const createOutbound = (deps: OutboundDeps) => async (message: BridgeMess
     media.push(...linked.entries);
     for (const link of linked.consumed) cleanContent = cleanContent.replace(`<${link}>`, '').replace(link, '');
   }
-  const text = toGameText({ ...message, cleanContent }, attachedCount);
+  const text = toGameText({ ...message, cleanContent }, attachedCount, stickerEntries.length);
   if ((!text && media.length === 0) || !deps.limiter.take(message.author.id)) return;
   const reply = deps.link.features.includes(FEATURE_REPLY) ? await replyOf(message) : null;
   const emojis = deps.link.features.includes(FEATURE_EMOJIS) ? emojisOf(message.content, text) : [];

@@ -22,10 +22,11 @@
 #
 # PLACEHOLDERS, written {name}
 #   everywhere:                         {botname} {botavatar} {date} (date and time, shown in each reader's timezone)
-#   join, first_join, leave, afk, back, coordinates, totem: {displayname} (nickname, or name) {username} {avatar} (the player's head)
+#   join, first_join, leave, afk, back, coordinates, totem, waypoint: {displayname} (nickname, or name) {username} {avatar} (the player's head)
 #   death:                              the above and {deathmessage}
 #   advancement:                        the above and {achievement}
 #   coordinates, totem:                 the above and {coordinates} (the position, such as X: 10 Y: 64 Z: -20 (Overworld))
+#   waypoint:                           the above and {waypoint} (the name and position of a waypoint shared from a map mod, such as Base - X: 10 Y: 64 Z: -20 (Overworld))
 #   broadcast:                          {message}
 #   crashed:                            {guildowner} (mentions the owner of the server; the only mention the bot makes)
 #   {servericon}                        the icon of the Minecraft server; only in icon, thumbnail and image keys
@@ -66,6 +67,11 @@ events:
     color: "#ffaa00"
     author: "{displayname} activó un tótem"
     description: "{coordinates}"
+  # A player shared a waypoint of a map mod (Xaero's) in chat. Set it to false to post nothing.
+  waypoint:
+    color: "#00aaaa"
+    author: "{displayname} comparte un punto del mapa"
+    description: "{waypoint}"
   # A message of the server itself, such as /say.
   broadcast:
     color: "#5865f2"

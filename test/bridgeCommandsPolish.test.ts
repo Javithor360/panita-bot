@@ -46,7 +46,7 @@ test('a bare playerlist is not bridged to the game as chat', async () => {
     content,
     cleanContent: content,
     attachments: { size: 0, values: () => [] },
-    stickers: { size: 0 },
+    stickers: { size: 0, values: () => [] },
     reference: null,
     fetchReference: async () => Promise.reject(new Error('not a reply')),
     inGuild: () => true,

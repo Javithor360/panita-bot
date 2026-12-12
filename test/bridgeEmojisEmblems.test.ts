@@ -12,7 +12,7 @@ test('the custom emojis of a message travel with their ids, once each, only when
   const content = 'hola <:pepe:112233445566778899> <a:dance:998877665544332211> <:pepe:112233445566778899> <:cut:111111111111111111>';
   assert.deepEqual(emojisOf(content, 'hola :pepe: :dance: :pepe: :c…'), [
     { name: 'pepe', id: '112233445566778899' },
-    { name: 'dance', id: '998877665544332211' },
+    { name: 'dance', id: '998877665544332211', animated: true },
   ]);
 });
 
