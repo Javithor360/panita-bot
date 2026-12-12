@@ -190,6 +190,8 @@ export interface ListedPlayer {
   display?: TextRun[];
   /** A bot (Carpet's), which has no rank and is marked `[BOT]`. */
   bot?: boolean;
+  /** The player is AFK: they asked for it or have been idle. Their `display` line is already in the AFK color. */
+  afk?: boolean;
   /** The prank level before the name and the emblems the player shows after it. */
   emblems?: PlayerEmblems;
 }
@@ -495,6 +497,7 @@ const readListedPlayer = (entry: unknown): ListedPlayer | null => {
   const display = readRuns(entry.display);
   if (display) player.display = display;
   if (entry.bot === true) player.bot = true;
+  if (entry.afk === true) player.afk = true;
   const emblems = readEmblems(entry.emblems);
   if (emblems) player.emblems = emblems;
   return player;
