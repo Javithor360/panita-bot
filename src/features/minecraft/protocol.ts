@@ -144,6 +144,8 @@ export interface GameChatFrame {
 export interface GameEmoji {
   name: string;
   id: string;
+  /** Only present, and true, for an animated emoji, whose picture is a GIF. */
+  animated?: true;
 }
 
 export interface QueryFrame {
@@ -343,6 +345,38 @@ export const mediaOf = (attachments: Iterable<MediaSource>): MediaEntry[] => {
     const entry = toMediaEntry(attachment);
     if (entry) entries.push(entry);
     if (entries.length === MAX_MEDIA) break;
+  }
+  return entries;
+};
+
+/** What a sticker of a Discord message gives the bridge: its picture's address and its format (Discord's own numbers). */
+export interface StickerSource {
+  url: string;
+  format: number;
+}
+
+/** The name the game shows for every sticker: `[Sticker]`, which opens the picture like any image. */
+export const STICKER_NAME = 'Sticker';
+/** Discord draws a sticker in a square of this many pixels. */
+const STICKER_SIZE = 320;
+/** The types of picture by the format of a sticker: PNG and APNG (shown as its first frame) are PNG files, GIF is a GIF. A Lottie sticker (3) is not a picture. */
+const STICKER_TYPES: Readonly<Record<number, string>> = { 1: 'image/png', 2: 'image/png', 4: 'image/gif' };
+
+/** The entry for a sticker, or null when it has no picture the game can show (Lottie) or its address is not on an allowed host. */
+export const toStickerEntry = (sticker: StickerSource): MediaEntry | null => {
+  const type = STICKER_TYPES[sticker.format];
+  if (!type || !hostAllowed(sticker.url)) return null;
+  // The size is not known (as for a pasted link), and Discord draws every sticker as a square
+  return { url: sticker.url, name: STICKER_NAME, type, size: 0, width: STICKER_SIZE, height: STICKER_SIZE, spoiler: false };
+};
+
+/** The stickers of a message that the game may show, in order, at most as many as there is room for. */
+export const stickersOf = (stickers: Iterable<StickerSource>, room: number): MediaEntry[] => {
+  const entries: MediaEntry[] = [];
+  for (const sticker of stickers) {
+    if (entries.length >= room) break;
+    const entry = toStickerEntry(sticker);
+    if (entry) entries.push(entry);
   }
   return entries;
 };
