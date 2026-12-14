@@ -6,8 +6,8 @@ export type Piece = { kind: 'runs'; runs: TextRun[] } | { kind: 'emblem'; emblem
 /** How a bot is marked, as the game marks it in chat: it has no rank. */
 export const BOT_TAG: TextRun = { text: '[BOT]', color: '#aaaaaa', bold: true };
 
-/** How a player who is AFK is marked: a gray prefix, as the game shows their rank in gray. */
-export const AFK_TAG: TextRun = { text: '[AFK]', color: '#aaaaaa' };
+const GRAY = '#aaaaaa';
+const WHITE = '#ffffff';
 
 /** What the line of a player says when the server gave none: the name they use in chat. */
 export const runsOf = (player: ListedPlayer): TextRun[] =>
@@ -30,13 +30,32 @@ export const spacedRuns = (runs: readonly TextRun[], player: ListedPlayer): Text
   return [...runs];
 };
 
-/** The line of a player as the game shows it in chat: the prank level, the bot mark, the AFK mark, the server's line, then the emblems shown. */
+/**
+ * The line of a player who is AFK. The mod gives all of it in gray; the rank stays gray and the name goes back to white, so the
+ * player reads as any other with no extra mark. A line where the name is not found is left as it is.
+ */
+export const afkRuns = (runs: readonly TextRun[], player: ListedPlayer): TextRun[] => {
+  const names = [player.nickname, player.name].filter((name): name is string => !!name);
+  for (const [index, run] of runs.entries()) {
+    const matches = names.map(name => ({ at: run.text.indexOf(name), length: name.length })).filter(match => match.at >= 0);
+    if (matches.length === 0) continue;
+    const { at, length } = matches.reduce((best, match) => (match.at < best.at ? match : best));
+    const parts: TextRun[] = runs.slice(0, index).map(before => ({ ...before, color: GRAY }));
+    if (at > 0) parts.push({ ...run, text: run.text.slice(0, at), color: GRAY });
+    parts.push({ ...run, text: run.text.slice(at, at + length), color: WHITE });
+    if (at + length < run.text.length) parts.push({ ...run, text: run.text.slice(at + length) });
+    return [...parts, ...runs.slice(index + 1)];
+  }
+  return [...runs];
+};
+
+/** The line of a player as the game shows it in chat: the prank level, the bot mark, the server's line, then the emblems shown. */
 export const piecesOf = (player: ListedPlayer): Piece[] => {
   const pieces: Piece[] = [];
   if (player.emblems?.prank) pieces.push({ kind: 'emblem', emblem: player.emblems.prank });
   if (player.bot) pieces.push({ kind: 'runs', runs: [BOT_TAG] });
-  if (player.afk) pieces.push({ kind: 'runs', runs: [AFK_TAG] });
-  pieces.push({ kind: 'runs', runs: spacedRuns(runsOf(player), player) });
+  const runs = runsOf(player);
+  pieces.push({ kind: 'runs', runs: spacedRuns(player.afk ? afkRuns(runs, player) : runs, player) });
   for (const emblem of player.emblems?.shown ?? []) pieces.push({ kind: 'emblem', emblem });
   return pieces;
 };
