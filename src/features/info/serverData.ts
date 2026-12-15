@@ -169,6 +169,7 @@ const soundsOf = async (guild: Guild): Promise<SoundRow[]> => {
     volume: sound.volume,
     uploader: sound.user?.username ?? null,
     available: sound.available,
+    url: sound.url,
   }));
 };
 

@@ -55,6 +55,8 @@ export interface SoundRow {
   volume: number;
   uploader: string | null;
   available: boolean;
+  /** The public link of the audio file, so the name can be opened or saved. */
+  url: string;
 }
 
 export interface StickerRow {
@@ -137,7 +139,9 @@ export const eventLine = (event: EventRow): string => {
 export const soundLine = (sound: SoundRow): string => {
   const emoji = sound.emoji ? `${sound.emoji} ` : '';
   const owner = sound.uploader ? ` · de ${clip(sound.uploader, 30)}` : '';
-  return `${emoji}**${clip(sound.name, 40)}** · volumen ${Math.round(sound.volume * 100)}%${owner}${sound.available ? '' : ' · no disponible'}`;
+  // Brackets in the name would end the link text early.
+  const name = clip(sound.name, 40).replace(/[[\]]/g, '\\$&');
+  return `${emoji}[**${name}**](${sound.url}) · volumen ${Math.round(sound.volume * 100)}%${owner}${sound.available ? '' : ' · no disponible'}`;
 };
 
 /** The text under a sticker's picture, one sticker per page. */
