@@ -11,15 +11,17 @@ import {
   type ModalActionRowComponentBuilder,
 } from 'discord.js';
 import { CATEGORIES, COLORS } from '../../config/constants';
+import { accessDenial } from '../../core/access';
 import { defineCommand } from '../../core/command';
 import { fail, ok } from '../../lib/voice';
 import type { CommandContext } from '../../core/context';
 import { UserError } from '../../core/errors';
-import { panelModalId, TICKET_NAMESPACE } from '../../features/tickets/embeds';
+import { buildPanelPicker, panelModalId, TICKET_NAMESPACE } from '../../features/tickets/embeds';
 import { legacyTicketCustomId, ticketComponents } from '../../features/tickets/components';
 import { deletePanelMessage, sendPanel } from '../../features/tickets/panel';
 import { deletePanel, getPanel, listPanels, updatePanel, type PanelConfigUpdate } from '../../services/tickets';
 
+const NO_PANELS = 'No hay ningún panel de tickets disponible para ti.';
 const PANEL_NOT_FOUND = 'No se encontró ningún panel con ese ID.';
 /** The API refuses larger counters. */
 const COUNTER_MAX = 1_000_000_000;
@@ -48,6 +50,15 @@ const configurePanel = async (ctx: CommandContext, data: PanelConfigUpdate, mess
 };
 
 const subcommands: Record<string, (ctx: CommandContext) => Promise<unknown>> = {
+  async open(ctx) {
+    await ctx.defer({ ephemeral: true });
+    // Only the panels whose channel the member can see, that is, the ones whose button they could press
+    const panels = (await listPanels(ctx.guild.id)).filter(panel =>
+      ctx.guild.channels.cache.get(panel.channel_id)?.permissionsFor(ctx.member)?.has(PermissionFlagsBits.ViewChannel));
+    if (panels.length === 0) return ctx.reply({ content: fail(ctx.member, NO_PANELS), ephemeral: true });
+    await ctx.reply({ ...buildPanelPicker(panels, ctx.user.id), ephemeral: true });
+  },
+
   async 'panel create'(ctx) {
     const target = ctx.options.getChannel('canal') ?? ctx.channel;
     await ctx.showModal(
@@ -152,7 +163,9 @@ export default defineCommand({
   data: new SlashCommandBuilder()
     .setName(TICKET_NAMESPACE)
     .setDescription('Proveedor del sistema de tickets')
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageChannels)
+    .addSubcommand(sub => sub
+      .setName('open')
+      .setDescription('Abre un ticket en el panel que elijas'))
     .addSubcommandGroup(group => group
       .setName('panel')
       .setDescription('Administrar paneles de tickets')
@@ -201,11 +214,17 @@ export default defineCommand({
         .addBooleanOption(opt => opt.setName('show').setDescription('Mostrar u ocultar (true/false)').setRequired(true)))),
   meta: {
     category: CATEGORIES.tickets,
-    description: 'Sistema de tickets oficial: paneles y su configuración.',
-    access: 'staff',
+    description: 'Abre un ticket con `ticket open`. El resto (paneles y su configuración) es solo para el Staff.',
+    access: 'everyone',
   },
   async run(ctx) {
-    const handler = subcommands[`${ctx.options.getSubcommandGroup()} ${ctx.options.getSubcommand()}`];
+    const path = [ctx.options.getSubcommandGroup(), ctx.options.getSubcommand()].filter(Boolean).join(' ');
+    // Everything but opening a ticket manages the panels
+    if (path !== 'open') {
+      const denial = accessDenial('staff', ctx.member);
+      if (denial) return void await ctx.reply({ content: denial, ephemeral: true });
+    }
+    const handler = subcommands[path];
     if (!handler) throw new UserError('Subcomando inválido.');
     await handler(ctx);
   },

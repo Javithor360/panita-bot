@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, StringSelectMenuBuilder } from 'discord.js';
 import { COLORS } from '../../config/constants';
 import { encodeCustomId } from '../../core/customId';
 
@@ -21,6 +21,27 @@ export const buildPanelMessage = (panel: { id: string; title: string; descriptio
   components: [
     new ActionRowBuilder<ButtonBuilder>().addComponents(
       secondaryButton(ticketId('create', [panel.id]), 'Crear Ticket', '📩'),
+    ),
+  ],
+});
+
+/** Discord's limits for a select menu. */
+const MENU_OPTIONS = 25;
+const MENU_TEXT = 100;
+
+/** The panel menu of `ticket open`, usable only by `ownerId`. */
+export const buildPanelPicker = (panels: { id: string; title: string; description: string | null }[], ownerId: string) => ({
+  content: '¿En qué panel quieres abrir tu ticket?',
+  components: [
+    new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId(ticketId('pick', [], ownerId))
+        .setPlaceholder('Selecciona un panel')
+        .addOptions(panels.slice(0, MENU_OPTIONS).map(panel => ({
+          value: panel.id,
+          label: (panel.title || panel.id).slice(0, MENU_TEXT),
+          ...(panel.description && { description: panel.description.slice(0, MENU_TEXT) }),
+        }))),
     ),
   ],
 });

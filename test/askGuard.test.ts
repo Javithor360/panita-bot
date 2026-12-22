@@ -125,7 +125,7 @@ describe('knowledge', () => {
     assert.match(knowledge, /## Historia de las ediciones/);
     assert.match(knowledge, /\*\*Tezzlar I\*\* \(12 de junio al 12 de julio de 2020\)/);
     assert.match(knowledge, /## Glosario/);
-    assert.match(knowledge, /Solo puedes tener \*\*un ticket abierto a la vez\*\*/);
+    assert.match(knowledge, /Puedes tener hasta \*\*tres tickets abiertos a la vez\*\*/);
   });
 
   it('includes the Tezzlar III detail built from the data', () => {

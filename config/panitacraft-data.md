@@ -117,9 +117,9 @@ Las notificaciones leídas se esconden a las 24 horas y las no leídas se borran
 
 ## Tickets (soporte)
 
-- Los tickets se abren desde el panel del área de soporte de Discord, con el botón **Crear Ticket**. Sirven para ayuda con la web, tu cuenta, reclamar medallas o recompensas y cualquier problema.
+- Los tickets se abren desde el panel del área de soporte de Discord, con el botón **Crear Ticket**, o con `!ticket open` (o `/ticket open`), que pregunta en qué panel abrirlo. Sirven para ayuda con la web, tu cuenta, reclamar medallas o recompensas y cualquier problema.
 - Hay un panel para **Sitio Web** (“si tienes preguntas o necesitas asistencia con la página web”) y hubo otro específico de Tezzlar III. Cada panel tiene su propio equipo de soporte.
-- El bot crea un canal privado numerado, visible solo para ti y para el equipo de soporte de ese panel. Solo puedes tener **un ticket abierto a la vez**.
+- El bot crea un canal privado numerado, visible solo para ti y para el equipo de soporte de ese panel. Puedes tener hasta **tres tickets abiertos a la vez**.
 - Para salir pulsas **Cerrar** y confirmas. Pueden cerrarlo quien lo creó o el staff.
 - Al cerrar, el staff tiene botones para sacar la **transcripción**, **reabrir** o **eliminar** el canal.
 - Comandos del staff dentro de un ticket: `/add` y `/remove` para añadir o quitar personas, y `/close` para cerrarlo a la fuerza.
@@ -195,4 +195,4 @@ Las fechas de las ediciones (cuándo empezó y terminó cada una, y cuál viene)
 - **¿Cómo me elige el sistema como Panita del Mes?** Es al azar entre quienes tienen rango sobre Invitado y 6 meses de antigüedad. No se puede pedir ni comprar.
 - **¿Quién puede darme un rol o resolver un problema de cuenta?** Solo el staff. El bot no puede.
 - **¿Cómo cierro una sesión que no reconozco?** Con `/sessions`.
-- **¿Puedo tener varios tickets?** No: uno abierto a la vez por persona.
+- **¿Puedo tener varios tickets?** Sí: hasta tres abiertos a la vez por persona.

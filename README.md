@@ -289,10 +289,11 @@ Syntax: `<required>`, `[optional]`, `[--flag]`. Aliases work with the prefix onl
 </details>
 
 <details>
-<summary><strong>Tickets</strong> (staff)</summary>
+<summary><strong>Tickets</strong></summary>
 
 | Command | Description |
 |---|---|
+| `ticket open` | Opens a ticket in the panel you choose from a menu. **Everyone**; the other `ticket` commands are staff only. |
 | `ticket panel create [channel]` | Creates a ticket panel through a form. **Slash only.** |
 | `ticket panel resend <panel_id> <channel>` | Moves a panel to another channel. |
 | `ticket panel delete <panel_id>` | Deletes a panel and its message. |
@@ -322,7 +323,7 @@ Syntax: `<required>`, `[optional]`, `[--flag]`. Aliases work with the prefix onl
 
 ### Ticket system
 
-- **Panels** have a *Create Ticket* button. Each member can have one open ticket per server.
+- **Panels** have a *Create Ticket* button, and `ticket open` offers a menu of the panels whose channel the member can see. Each member can have up to three open tickets per server (the limit is set by `panita-api`, 2.8.0 or later).
 - **Every ticket is a private channel** for the creator, the panel's staff role and the bot. Channels are numbered from the panel counter (`ticket-0001`, or `ticket-<panel>-0001`).
 - **Closing:** the creator or the staff can close a ticket. Only the member who asked to close can confirm it. A closed ticket is renamed to `closed-…` and every member loses access.
 - **Staff controls** on closed tickets: 📄 HTML transcript, 🔓 reopen and ⛔ delete. Only the panel's staff and administrators can use them.

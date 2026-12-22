@@ -1,7 +1,15 @@
-import { ChannelType, MessageFlags, MessageType, OverwriteType, type ButtonInteraction, type TextChannel } from 'discord.js';
+import {
+  ChannelType,
+  MessageFlags,
+  MessageType,
+  OverwriteType,
+  type ButtonInteraction,
+  type StringSelectMenuInteraction,
+  type TextChannel,
+} from 'discord.js';
 import * as discordTranscripts from 'discord-html-transcripts';
 import { COLORS } from '../../config/constants';
-import { button, modal, type ComponentHandler } from '../../core/command';
+import { button, modal, select, type ComponentHandler } from '../../core/command';
 import { UserError } from '../../core/errors';
 import { ApiError } from '../../lib/api';
 import {
@@ -31,7 +39,7 @@ import { fail, ok, whoOf } from '../../lib/voice';
 const CHANNEL_DELETE_DELAY_MS = 3000;
 const PIN_NOTICE_CLEANUP_DELAY_MS = 1000;
 
-const cachedGuildOf = (interaction: ButtonInteraction) => {
+const cachedGuildOf = <T extends ButtonInteraction | StringSelectMenuInteraction>(interaction: T) => {
   if (!interaction.inCachedGuild()) throw new UserError('Esta acción solo funciona dentro del servidor.');
   return interaction;
 };
@@ -70,58 +78,71 @@ const staffOnly = async (interaction: ButtonInteraction) => {
   return canManageTicket(interaction.member, ticket.panel) ? null : fail(whoOf(interaction), NOT_ALLOWED_STAFF);
 };
 
+/** Creates the ticket and reports the outcome by editing the reply of an already acknowledged interaction. */
+const openTicket = async (interaction: ButtonInteraction<'cached'> | StringSelectMenuInteraction<'cached'>, panelId: string) => {
+  try {
+    const result = await createTicketFlow(
+      { panelId, guildId: interaction.guildId, creatorId: interaction.user.id },
+      {
+        findOpenTicketByCreator,
+        getPanel,
+        nextTicketNumber,
+        createTicket,
+        findTicketByChannel,
+        deleteChannel: channelId => interaction.guild.channels.delete(channelId),
+        createChannel: panel => {
+          const number = panel.ticket_counter.toString().padStart(4, '0');
+          return interaction.guild.channels.create({
+            name: panel.show_panel_id_in_name ? `ticket-${panel.id}-${number}` : `ticket-${number}`,
+            type: ChannelType.GuildText,
+            parent: panel.category_id ?? undefined,
+            permissionOverwrites: buildTicketOverwrites({
+              guildId: interaction.guildId,
+              creatorId: interaction.user.id,
+              botId: interaction.client.user.id,
+              staffRoleId: panel.staff_role_id,
+            }),
+          });
+        },
+      },
+    );
+
+    if (result.status === 'panel_not_found') return interaction.editReply(fail(whoOf(interaction), 'No se encontró el panel de tickets.'));
+    if (result.status === 'already_open') {
+      const where = result.channelId ? `, como <#${result.channelId}>` : '';
+      return interaction.editReply(`Ya alcanzaste el máximo de tickets abiertos, para abrir uno nuevo primero debes cerrar alguno${where}.`);
+    }
+
+    const channel = interaction.guild.channels.cache.get(result.channelId);
+    if (channel?.type === ChannelType.GuildText) {
+      const welcome = await channel.send(buildWelcomeMessage(interaction.user.id, result.panel.staff_role_id));
+      await welcome.pin();
+      removePinNotice(channel);
+    }
+
+    await interaction.editReply(ok(whoOf(interaction), `Tu ticket ha sido creado: <#${result.channelId}>`));
+  } catch (error) {
+    console.error('[Tickets] Failed to create ticket channel:', error);
+    await interaction.editReply(
+      error instanceof ApiError && error.transient ? fail(whoOf(interaction), 'el servicio no está disponible en este momento, inténtalo de nuevo en unos segundos.') : fail(whoOf(interaction), 'hubo un error al crear tu canal de ticket.'),
+    );
+  }
+};
+
 const createTicketChannel = button({
   async run(rawInteraction, [panelId]) {
     const interaction = cachedGuildOf(rawInteraction);
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    await openTicket(interaction, panelId);
+  },
+});
 
-    try {
-      const result = await createTicketFlow(
-        { panelId, guildId: interaction.guildId, creatorId: interaction.user.id },
-        {
-          findOpenTicketByCreator,
-          getPanel,
-          nextTicketNumber,
-          createTicket,
-          findTicketByChannel,
-          deleteChannel: channelId => interaction.guild.channels.delete(channelId),
-          createChannel: panel => {
-            const number = panel.ticket_counter.toString().padStart(4, '0');
-            return interaction.guild.channels.create({
-              name: panel.show_panel_id_in_name ? `ticket-${panel.id}-${number}` : `ticket-${number}`,
-              type: ChannelType.GuildText,
-              parent: panel.category_id ?? undefined,
-              permissionOverwrites: buildTicketOverwrites({
-                guildId: interaction.guildId,
-                creatorId: interaction.user.id,
-                botId: interaction.client.user.id,
-                staffRoleId: panel.staff_role_id,
-              }),
-            });
-          },
-        },
-      );
-
-      if (result.status === 'panel_not_found') return interaction.editReply(fail(whoOf(interaction), 'No se encontró el panel de tickets.'));
-      if (result.status === 'already_open') {
-        const where = result.channelId ? ` en <#${result.channelId}>` : '';
-        return interaction.editReply(`Parece que ya tienes un ticket abierto${where}, para abrir uno nuevo primero debes cerrar el ya existente.`);
-      }
-
-      const channel = interaction.guild.channels.cache.get(result.channelId);
-      if (channel?.type === ChannelType.GuildText) {
-        const welcome = await channel.send(buildWelcomeMessage(interaction.user.id, result.panel.staff_role_id));
-        await welcome.pin();
-        removePinNotice(channel);
-      }
-
-      await interaction.editReply(ok(whoOf(interaction), `Tu ticket ha sido creado: <#${result.channelId}>`));
-    } catch (error) {
-      console.error('[Tickets] Failed to create ticket channel:', error);
-      await interaction.editReply(
-        error instanceof ApiError && error.transient ? fail(whoOf(interaction), 'el servicio no está disponible en este momento, inténtalo de nuevo en unos segundos.') : fail(whoOf(interaction), 'hubo un error al crear tu canal de ticket.'),
-      );
-    }
+/** The panel menu of `ticket open`; removing it first stops a second choice while the ticket is created. */
+const pickPanel = select({
+  async run(rawInteraction) {
+    const interaction = cachedGuildOf(rawInteraction);
+    await interaction.update({ content: 'Creando tu ticket...', components: [] });
+    await openTicket(interaction, interaction.values[0]);
   },
 });
 
@@ -256,6 +277,7 @@ const panelModal = modal({
 
 export const ticketComponents: Record<string, ComponentHandler> = {
   create: createTicketChannel,
+  pick: pickPanel,
   closePrompt,
   closeConfirm,
   closeCancel,

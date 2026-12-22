@@ -21,10 +21,10 @@ export type PanelConfigUpdate = Partial<Pick<
 export class PanelExistsError extends Error {}
 /** The panel a ticket was being recorded for no longer exists. */
 export class PanelNotFoundError extends Error {}
-/** The creator already has an open ticket, in `channelId`. */
+/** The creator has the maximum of open tickets; `channelId` is one of them. */
 export class TicketAlreadyOpenError extends Error {
   constructor(readonly channelId: string | undefined) {
-    super('The creator already has an open ticket');
+    super('The creator has the maximum of open tickets');
   }
 }
 /** The channel already belongs to a ticket. */
@@ -123,8 +123,8 @@ export const findOpenTicketByCreator = (creatorId: string, guildId: string, opti
   api.get<Ticket | null>('/v1/tickets/open', { query: { creator_id: creatorId, guild_id: guildId }, ...options });
 
 /**
- * Records a ticket whose channel was just created. Throws `TicketAlreadyOpenError` (the creator has one
- * already), `TicketChannelTakenError` or `PanelNotFoundError`; the caller must then remove its channel.
+ * Records a ticket whose channel was just created. Throws `TicketAlreadyOpenError` (the creator is at the
+ * maximum of open tickets), `TicketChannelTakenError` or `PanelNotFoundError`; the caller must then remove its channel.
  */
 export const createTicket = async (ticket: { channelId: string; panelId: string; creatorId: string }): Promise<Ticket> => {
   try {

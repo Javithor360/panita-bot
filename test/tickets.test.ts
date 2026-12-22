@@ -18,6 +18,7 @@ import {
   TicketChannelTakenError,
   updatePanel,
 } from '../src/services/tickets';
+import { buildPanelPicker } from '../src/features/tickets/embeds';
 
 beforeEach(() => silenceApiLogs());
 afterEach(() => mock.restoreAll());
@@ -199,4 +200,17 @@ test('setTicketStatus patches the status', async () => {
 
   assert.equal((await setTicketStatus('t1', 'CLOSED')).status, 'CLOSED');
   assert.deepEqual(calls, [{ method: 'PATCH', path: '/v1/tickets/t1', body: { status: 'CLOSED' } }]);
+});
+
+test('the panel picker lists the panels for its owner within the menu limits', () => {
+  const panels = Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, title: 'x'.repeat(200), description: i ? 'd'.repeat(200) : null }));
+
+  const menu = buildPanelPicker(panels, '123').components[0].components[0].toJSON();
+
+  assert.equal(menu.custom_id, 'ticket:pick|123');
+  assert.equal(menu.options?.length, 25);
+  assert.equal(menu.options?.[0].description, undefined);
+  assert.equal(menu.options?.[1].description?.length, 100);
+  assert.equal(menu.options?.[1].label.length, 100);
+  assert.equal(menu.options?.[1].value, 'p1');
 });

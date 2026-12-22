@@ -10,6 +10,7 @@ import {
 
 /** What the flow needs from the outside: the ticket service and the Discord channel operations. */
 export interface CreateTicketDeps {
+  /** The ticket that stops the creator from opening another one (they are at the maximum), or `null`. */
   findOpenTicketByCreator(creatorId: string, guildId: string): Promise<Ticket | null>;
   getPanel(panelId: string): Promise<TicketPanel | null>;
   nextTicketNumber(panelId: string): Promise<TicketPanel | null>;
@@ -29,8 +30,8 @@ export type CreateTicketResult =
 const outcomeUnknown = (error: unknown) => error instanceof ApiError && (error.status === 0 || error.status >= 500);
 
 /**
- * Creates a ticket: the channel is created first and recorded second. The API accepts exactly one open
- * ticket per user and guild, so when recording fails the channel just created is removed, whatever the
+ * Creates a ticket: the channel is created first and recorded second. The API limits how many tickets a
+ * user may have open in a guild (`already_open` past it), so when recording fails the channel just created is removed, whatever the
  * reason, and no channel is left without a ticket. Unexpected failures are removed and rethrown.
  */
 export const createTicketFlow = async (
